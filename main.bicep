@@ -1,76 +1,27 @@
 param location string = resourceGroup().location
-param vmName string
+param vmCount int = 3
+param baseVmName string = 'vmfleet-vm'
 param adminUsername string
 @secure()
 param adminPassword string
+param vmSize string = 'Standard_B1s'
 
-resource vnet 'Microsoft.Network/virtualNetworks@2022-07-01' = {
-  name: '${vmName}-vnet'
-  location: location
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        '10.0.0.0/16'
-      ]
-    }
-    subnets: [
-      {
-        name: 'default'
-        properties: {
-          addressPrefix: '10.0.0.0/24'
-        }
-      }
-    ]
+module network './network.bicep' = {
+  name: 'networkDeployment'
+  params: {
+    location: location
   }
 }
 
-resource nic 'Microsoft.Network/networkInterfaces@2022-07-01' = {
-  name: '${vmName}-nic'
-  location: location
-  properties: {
-    ipConfigurations: [
-      {
-        name: 'ipconfig1'
-        properties: {
-          subnet: {
-            id: vnet.properties.subnets[0].id
-          }
-          privateIPAllocationMethod: 'Dynamic'
-        }
-      }
-    ]
+@batchSize(1)
+module vms './vm.bicep' = [for i in range(0, vmCount): {
+  name: 'vmDeployment${i}'
+  params: {
+    location: location
+    vmName: '${baseVmName}${i}'
+    adminUsername: adminUsername
+    adminPassword: adminPassword
+    subnetId: network.outputs.subnetId
+    vmSize: vmSize
   }
-}
-
-resource vm 'Microsoft.Compute/virtualMachines@2023-03-01' = {
-  name: vmName
-  location: location
-  properties: {
-    hardwareProfile: {
-      vmSize: 'Standard_B1s'
-    }
-    osProfile: {
-      computerName: vmName
-      adminUsername: adminUsername
-      adminPassword: adminPassword
-    }
-    storageProfile: {
-      imageReference: {
-        publisher: 'Canonical'
-        offer: '0001-com-ubuntu-server-jammy'
-        sku: '22_04-lts'
-        version: 'latest'
-      }
-      osDisk: {
-        createOption: 'FromImage'
-      }
-    }
-    networkProfile: {
-      networkInterfaces: [
-        {
-          id: nic.id
-        }
-      ]
-    }
-  }
-}
+}]
